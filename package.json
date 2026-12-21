@@ -1,6 +1,6 @@
 {
   "name": "magpie-claude-subagent-router",
-  "version": "1.0.0",
+  "version": "0.3.0",
   "description": "A global multi-model subagent pool and pool-only policy router for Claude Code in Magpie",
   "author": "Emilia06120878",
   "repository": {
