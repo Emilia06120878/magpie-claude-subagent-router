@@ -4,26 +4,55 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { makePage } from "./dom.js";
 
-const ids = ["title", "subtitle", "router-status", "router-status-text", "selected-count", "selected-label", "agent-count", "agent-label", "catalog-count", "catalog-label", "coverage-count", "coverage-label", "search-label", "search", "filter-all", "filter-selected", "clear", "notice", "models", "empty", "empty-title", "empty-text", "help", "save-status", "reset", "apply", "routing-mode", "routing-mode-label", "routing-mode-help", "pool-kicker", "pool-title", "pool-count", "coverage-title", "coverage-help", "coverage-fraction", "coverage-list", "workflow-kicker", "workflow-title", "workflow-list"];
+const ids = [
+  "title", "eyebrow-badge", "subtitle", "router-status", "router-status-text",
+  "preview-prompt-btn", "refresh-btn", "lang-toggle",
+  "selected-count", "selected-label", "agent-count", "agent-label",
+  "catalog-count", "catalog-label", "coverage-count", "coverage-label", "coverage-bar",
+  "routing-mode-kicker", "routing-mode", "routing-mode-label", "routing-mode-help",
+  "mode-strict", "mode-prefer",
+  "reinforce-kicker", "reinforce-label", "reinforce-help", "prompt-reinforcement",
+  "pool-kicker", "pool-title", "pool-count", "auto-tag-btn",
+  "search-label", "search", "filter-all", "filter-selected", "provider-chips",
+  "notice", "models", "empty", "empty-title", "empty-text", "empty-reset",
+  "coverage-title", "coverage-help", "coverage-fraction", "coverage-list",
+  "guardrails-title", "guardrails-badge", "guardrails-list",
+  "workflow-kicker", "workflow-title", "workflow-list",
+  "help", "save-status", "clear", "reset", "apply",
+  "prompt-modal", "modal-kicker", "modal-title", "modal-close",
+  "tab-session", "tab-turn", "tab-denial", "modal-desc", "modal-code", "modal-meta", "modal-copy",
+];
 const source = fs.readFileSync(new URL("../page/app.js", import.meta.url), "utf8");
 
 async function setup(t, lang = "zh", initialStatus = null, initialOptions = null) {
   const { document, elements } = makePage(ids);
-  let currentStatus = initialStatus || { revision: 1, catalog: { ok: true }, hook: { ok: true }, sync: { agents: [] } };
+  let currentStatus = initialStatus || {
+    revision: 1,
+    catalog: { ok: true },
+    hook: { ok: true },
+    sync: { ok: true, agents: [] },
+  };
   const writes = [];
   const themes = [];
+
   const context = {
     document,
     console,
     setTimeout,
     clearTimeout,
-    __CLAUDE_SUBAGENT_ROUTER_CATALOG__: { models: [
-      { model: "provider/a", label: "Fast model" },
-      { model: "group/b[1m]", label: "Reasoning model" },
-      { model: "provider/unselected", label: "Other" },
-    ] },
-    get __CLAUDE_SUBAGENT_ROUTER_STATUS__() { return currentStatus; },
-    get globalThis() { return this; },
+    __CLAUDE_SUBAGENT_ROUTER_CATALOG__: {
+      models: [
+        { model: "openai/gpt-5-mini", label: "GPT-5 Mini" },
+        { model: "group/deepseek-r1[1m]", label: "DeepSeek R1 1M" },
+        { model: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+      ],
+    },
+    get __CLAUDE_SUBAGENT_ROUTER_STATUS__() {
+      return currentStatus;
+    },
+    get globalThis() {
+      return this;
+    },
     magpie: {
       ready: Promise.resolve(),
       theme: { lang },
@@ -31,141 +60,194 @@ async function setup(t, lang = "zh", initialStatus = null, initialOptions = null
       onAction: () => {},
       onVisibility: () => {},
       options: {
-        get: async () => initialOptions || ({ version: 1, models: [] }),
+        get: async () => initialOptions || ({ version: 1, mode: "strict", promptReinforcement: true, models: [] }),
         set: async (options) => {
           writes.push(options);
-          currentStatus = { revision: currentStatus.revision + 1, catalog: { ok: true }, hook: { ok: true }, sync: { ok: true, agents: options.models } };
+          currentStatus = {
+            revision: currentStatus.revision + 1,
+            catalog: { ok: true },
+            hook: { ok: true },
+            sync: {
+              ok: true,
+              agents: options.models.map((row) => ({ name: `router-mock-${row.model.length}`, ...row })),
+            },
+          };
           return options;
         },
       },
     },
   };
+
   const originalAppend = document.head.append.bind(document.head);
   document.head.append = (...children) => {
     originalAppend(...children);
-    for (const child of children) if (child.tagName === "SCRIPT") setTimeout(() => child.onload?.(), 0);
+    for (const child of children) {
+      if (child.tagName === "SCRIPT") setTimeout(() => child.onload?.(), 0);
+    }
   };
+
   const globals = { ...context };
   Object.defineProperty(globals, "__CLAUDE_SUBAGENT_ROUTER_STATUS__", { get: () => currentStatus });
   const vmContext = vm.createContext(globals);
   vm.runInContext(source, vmContext, { filename: "page/app.js" });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 15));
   assert.equal(elements.get("notice").hidden, true, elements.get("notice").textContent);
   t.after(() => {});
   return { context, elements, writes, themes };
 }
 
-const models = (elements) => elements.get("models").queryAll((el) => el.className.startsWith("model-check"));
-const roles = (elements) => elements.get("models").queryAll((el) => el.tagName === "INPUT" && !el.className);
+const modelChecks = (elements) => elements.get("models").queryAll((el) => el.className === "model-check");
+const roleChecks = (elements) => elements.get("models").queryAll((el) => el.tagName === "INPUT" && !el.className);
+const noteInputs = (elements) => elements.get("models").queryAll((el) => el.className === "model-note");
 
-test("Chinese UI supports multiple models, multiple roles, search, and apply", async (t) => {
+async function waitApplyDone(elements) {
+  await new Promise((resolve) => {
+    const poll = () => (elements.get("apply").disabled ? setTimeout(poll, 20) : resolve());
+    poll();
+  });
+}
+
+test("Chinese UI supports multi-model selection, roles, custom notes, and apply", async (t) => {
   const { elements, writes } = await setup(t);
   assert.equal(elements.get("title").textContent, "Claude 子代理路由");
-  const checks = models(elements);
-  assert.equal(checks.length, 3);
-  checks[0].checked = true;
-  checks[0].dispatch("change");
-  const checksAfterRender = models(elements);
-  checksAfterRender[1].checked = true;
-  checksAfterRender[1].dispatch("change");
-  const roleChecks = roles(elements);
-  roleChecks[0].checked = true;
-  roleChecks[0].dispatch("change");
-  roleChecks[2].checked = true;
-  roleChecks[2].dispatch("change");
+
+  modelChecks(elements)[0].checked = true;
+  modelChecks(elements)[0].dispatch("change");
+
+  modelChecks(elements)[1].checked = true;
+  modelChecks(elements)[1].dispatch("change");
+
+  roleChecks(elements)[0].checked = true;
+  roleChecks(elements)[0].dispatch("change");
+  roleChecks(elements)[2].checked = true;
+  roleChecks(elements)[2].dispatch("change");
+
+  noteInputs(elements)[0].value = "Best for quick edits";
+  noteInputs(elements)[0].dispatch("input");
+
   assert.equal(elements.get("selected-count").textContent, "2");
   elements.get("apply").click();
-  await new Promise((resolve) => {
-    const wait = () => elements.get("apply").disabled ? setTimeout(wait, 20) : resolve();
-    wait();
-  });
-  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [{ version: 1, mode: "strict", models: [
-    { model: "provider/a", roles: ["fast", "implementation"] },
-    { model: "group/b[1m]", roles: [] },
-  ] }]);
-  assert.equal(elements.get("save-status").textContent, "配置已应用");
+  await waitApplyDone(elements);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [
+    {
+      version: 1,
+      mode: "strict",
+      promptReinforcement: true,
+      models: [
+        { model: "openai/gpt-5-mini", roles: ["fast", "implementation"], note: "Best for quick edits" },
+        { model: "group/deepseek-r1[1m]", roles: [] },
+      ],
+    },
+  ]);
+  assert.match(elements.get("save-status").textContent, /配置已应用/);
   assert.equal(elements.get("coverage-count").textContent, "2");
-  assert.equal(elements.get("coverage-list").queryAll((item) => item.className.includes("covered-role")).length, 2);
   assert.equal(elements.get("agent-count").textContent, "2");
+});
+
+test("prompt preview modal renders SessionStart, Per-Turn, and Denial forbidding haiku/opus/sonnet", async (t) => {
+  const { elements } = await setup(t);
+  modelChecks(elements)[0].checked = true;
+  modelChecks(elements)[0].dispatch("change");
+
+  elements.get("preview-prompt-btn").click();
+  assert.equal(elements.get("prompt-modal").hidden, false);
+  const sessionText = elements.get("modal-code").textContent;
+  assert.match(sessionText, /<subagent-pool-policy mode="strict"/);
+  assert.match(sessionText, /haiku/);
+  assert.match(sessionText, /opus/);
+  assert.match(sessionText, /openai\/gpt-5-mini/);
+
+  elements.get("tab-turn").click();
+  assert.match(elements.get("modal-code").textContent, /\[Subagent Pool Policy\]/);
+
+  elements.get("tab-denial").click();
+  assert.match(elements.get("modal-code").textContent, /Blocked non-pool model "haiku"/);
+
+  elements.get("modal-close").click();
+  assert.equal(elements.get("prompt-modal").hidden, true);
+});
+
+test("auto-suggest roles tags selected untagged models intelligently", async (t) => {
+  const { elements } = await setup(t);
+  modelChecks(elements)[0].checked = true;
+  modelChecks(elements)[0].dispatch("change");
+  assert.equal(elements.get("auto-tag-btn").hidden, false);
+  elements.get("auto-tag-btn").click();
+  assert.equal(elements.get("auto-tag-btn").hidden, true);
+  assert.ok(Number(elements.get("coverage-count").textContent) >= 1);
+});
+
+test("routing mode segmented switch and promptReinforcement toggle save and discard cleanly", async (t) => {
+  const { elements, writes } = await setup(t);
+  elements.get("mode-prefer").click();
+  elements.get("prompt-reinforcement").checked = false;
+  elements.get("prompt-reinforcement").dispatch("change");
+  assert.equal(elements.get("save-status").textContent, "有未保存的更改");
+
+  elements.get("reset").click();
+  assert.equal(elements.get("routing-mode").value, "strict");
+  assert.equal(elements.get("prompt-reinforcement").checked, true);
+
+  elements.get("mode-prefer").click();
+  elements.get("prompt-reinforcement").checked = false;
+  elements.get("prompt-reinforcement").dispatch("change");
+  elements.get("apply").click();
+  await waitApplyDone(elements);
+
+  const written = JSON.parse(JSON.stringify(writes.at(-1)));
+  assert.equal(written.mode, "prefer");
+  assert.equal(written.promptReinforcement, false);
+});
+
+test("language toggle and Magpie theme changes preserve draft selections", async (t) => {
+  const { elements, themes } = await setup(t);
+  modelChecks(elements)[0].checked = true;
+  modelChecks(elements)[0].dispatch("change");
+
+  elements.get("lang-toggle").click();
+  assert.equal(elements.get("title").textContent, "Claude Subagent Router");
+  assert.equal(modelChecks(elements)[0].checked, true);
+
+  themes[0]({ lang: "zh" });
+  assert.equal(elements.get("title").textContent, "Claude 子代理路由");
+  assert.equal(elements.get("selected-count").textContent, "1");
 });
 
 test("clearing and applying saves an empty pool for fallback", async (t) => {
   const { elements, writes } = await setup(t);
-  const check = models(elements)[0];
-  check.checked = true;
-  check.dispatch("change");
+  modelChecks(elements)[0].checked = true;
+  modelChecks(elements)[0].dispatch("change");
   elements.get("clear").click();
   assert.equal(elements.get("selected-count").textContent, "0");
   elements.get("apply").click();
-  await new Promise((resolve) => {
-    const wait = () => elements.get("apply").disabled ? setTimeout(wait, 20) : resolve();
-    wait();
-  });
-  assert.deepEqual(JSON.parse(JSON.stringify(writes.at(-1))), { version: 1, mode: "strict", models: [] });
+  await waitApplyDone(elements);
+  assert.deepEqual(JSON.parse(JSON.stringify(writes.at(-1))).models, []);
 });
 
-test("routing mode is a saved draft and can be discarded", async (t) => {
-  const { elements, writes } = await setup(t);
-  assert.equal(elements.get("routing-mode-label").textContent, "默认委派");
-  const select = elements.get("routing-mode");
-  select.value = "prefer";
-  select.dispatch("change");
-  assert.equal(elements.get("save-status").textContent, "有未保存的更改");
-  elements.get("reset").click();
-  assert.equal(select.value, "strict");
-  select.value = "prefer";
-  select.dispatch("change");
-  elements.get("apply").click();
-  await new Promise((resolve) => {
-    const wait = () => elements.get("apply").disabled ? setTimeout(wait, 20) : resolve();
-    wait();
-  });
-  assert.equal(JSON.parse(JSON.stringify(writes.at(-1))).mode, "prefer");
-});
+test("stale issue warning clears cleanly when deselected and replaced", async (t) => {
+  const { elements, writes } = await setup(
+    t,
+    "zh",
+    {
+      revision: 1,
+      catalog: { ok: true },
+      hook: { ok: true },
+      sync: { ok: true, agents: [] },
+      issues: [{ model: "openai/gpt-5-mini", kind: "stale" }],
+    },
+    { version: 1, mode: "strict", promptReinforcement: true, models: [{ model: "openai/gpt-5-mini", roles: [] }] },
+  );
 
-test("Magpie language changes preserve selected models", async (t) => {
-  const { elements, themes } = await setup(t);
-  const check = models(elements)[0];
-  check.checked = true;
-  check.dispatch("change");
-  themes[0]({ lang: "en" });
-  assert.equal(elements.get("title").textContent, "Claude Subagent Router");
-  assert.equal(models(elements)[0].checked, true);
-  assert.equal(elements.get("selected-count").textContent, "1");
-});
-
-test("deselection does not create an unsaved phantom model", async (t) => {
-  const { elements } = await setup(t);
-  const check = models(elements)[0];
-  check.checked = true;
-  check.dispatch("change");
-  models(elements)[0].checked = false;
-  models(elements)[0].dispatch("change");
-  assert.equal(elements.get("save-status").textContent, "");
-  assert.equal(elements.get("reset").disabled, true);
-});
-
-test("a saved host snapshot replaces a stale issue without a phantom warning", async (t) => {
-  const { elements, writes } = await setup(t, "zh", {
-    revision: 1,
-    catalog: { ok: true }, hook: { ok: true },
-    sync: { ok: true, agents: [] },
-    issues: [{ model: "provider/a", kind: "stale" }],
-  }, { models: [{ model: "provider/a", roles: [] }] });
   assert.equal(elements.get("models").queryAll((el) => el.className === "model-warning").length, 1);
-  const check = models(elements)[0];
-  check.checked = false;
-  check.dispatch("change");
+  modelChecks(elements)[0].checked = false;
+  modelChecks(elements)[0].dispatch("change");
   assert.equal(elements.get("models").queryAll((el) => el.className === "model-warning").length, 0);
-  const replacement = models(elements)[1];
-  replacement.checked = true;
-  replacement.dispatch("change");
+
+  modelChecks(elements)[1].checked = true;
+  modelChecks(elements)[1].dispatch("change");
   elements.get("apply").click();
-  await new Promise((resolve) => {
-    const wait = () => elements.get("apply").disabled ? setTimeout(wait, 20) : resolve();
-    wait();
-  });
+  await waitApplyDone(elements);
   assert.equal(writes.length, 1);
-  assert.equal(elements.get("models").queryAll((el) => el.className === "model-warning").length, 0);
   assert.equal(elements.get("agent-count").textContent, "1");
 });

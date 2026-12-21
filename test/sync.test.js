@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { agentDocument, agentName } from "../lib/agents.js";
 import { syncAgents } from "../lib/sync.js";
+import { readRoute } from "../lib/routing.js";
 
 function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-router-sync-"));
@@ -12,33 +13,48 @@ function sandbox(t) {
   return dir;
 }
 
-const catalog = { models: [
-  { model: "provider/fast", label: "Fast" },
-  { model: "group/reasoning[1m]", label: "Reasoning" },
-] };
+const catalog = {
+  models: [
+    { model: "provider/fast", label: "Fast" },
+    { model: "group/reasoning[1m]", label: "Reasoning" },
+  ],
+};
 
 function file(dir, model) {
   return path.join(dir, "agents", `${agentName(model)}.md`);
 }
 
-test("sync generates multiple named agents and empty pool restores fallback", (t) => {
+test("sync generates multiple named agents with notes and empty pool restores fallback", (t) => {
   const dir = sandbox(t);
-  const result = syncAgents(dir, { models: [
-    { model: "provider/fast", roles: ["fast"] },
-    { model: "group/reasoning[1m]", roles: ["reasoning", "review"] },
-  ] }, catalog);
+  const result = syncAgents(
+    dir,
+    {
+      mode: "strict",
+      promptReinforcement: true,
+      models: [
+        { model: "provider/fast", roles: ["fast"], note: "Quick grep and edits" },
+        { model: "group/reasoning[1m]", roles: ["reasoning", "review"] },
+      ],
+    },
+    catalog,
+  );
   assert.equal(result.written, 2);
   assert.equal(result.agents.length, 2);
   assert.match(fs.readFileSync(file(dir, "provider/fast"), "utf8"), /model: "provider\/fast"/);
+  assert.match(fs.readFileSync(file(dir, "provider/fast"), "utf8"), /Quick grep and edits/);
   assert.match(fs.readFileSync(file(dir, "group/reasoning[1m]"), "utf8"), /group\/reasoning\[1m\]/);
 
-  const second = syncAgents(dir, { models: [{ model: "provider/fast", roles: [] }] }, catalog);
+  const route = readRoute(dir);
+  assert.equal(route.promptReinforcement, true);
+  assert.equal(route.agents[0].note, "Quick grep and edits");
+
+  const second = syncAgents(dir, { mode: "strict", models: [{ model: "provider/fast", roles: [] }] }, catalog);
   assert.equal(second.updated, 1);
   assert.equal(second.removed, 1);
   assert.equal(fs.existsSync(file(dir, "group/reasoning[1m]")), false);
-  assert.match(fs.readFileSync(file(dir, "provider/fast"), "utf8"), /No responsibility preference/);
+  assert.match(fs.readFileSync(file(dir, "provider/fast"), "utf8"), /No fixed responsibility preference/);
 
-  const empty = syncAgents(dir, { models: [] }, { models: [] });
+  const empty = syncAgents(dir, { mode: "strict", models: [] }, { models: [] });
   assert.equal(empty.removed, 1);
   assert.equal(fs.existsSync(file(dir, "provider/fast")), false);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "agents", ".claude-subagent-router.json"), "utf8")).files, {});
@@ -75,10 +91,16 @@ test("a file deleted by the user can be regenerated, without stale agents", (t) 
   const dir = sandbox(t);
   syncAgents(dir, { models: [{ model: "provider/fast", roles: [] }] }, catalog);
   fs.unlinkSync(file(dir, "provider/fast"));
-  const result = syncAgents(dir, { models: [
-    { model: "provider/fast", roles: [] },
-    { model: "removed/model", roles: ["general"] },
-  ] }, catalog);
+  const result = syncAgents(
+    dir,
+    {
+      models: [
+        { model: "provider/fast", roles: [] },
+        { model: "removed/model", roles: ["general"] },
+      ],
+    },
+    catalog,
+  );
   assert.equal(result.written, 1);
   assert.deepEqual(result.stale, ["removed/model"]);
   assert.equal(result.agents.length, 1);
@@ -115,6 +137,7 @@ test("an initially empty pool is a no-op", (t) => {
   assert.equal(result.removed, 0);
   assert.equal(fs.existsSync(path.join(dir, "agents")), false);
 });
+
 test("synchronization is idempotent", (t) => {
   const dir = sandbox(t);
   const configuration = { models: [{ model: "provider/fast", roles: ["fast"] }] };

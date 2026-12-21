@@ -10,49 +10,191 @@
   <div class="shell">
     <header class="hero">
       <div class="heading">
-        <div class="brand-mark"><img src="icon.svg" alt="" width="30" height="30"></div>
-        <div>
-          <div class="eyebrow">MAGPIE <span>/</span> CLAUDE CODE</div>
+        <div class="brand-mark">
+          <img src="icon.svg" alt="" width="38" height="38">
+        </div>
+        <div class="heading-copy">
+          <div class="eyebrow">
+            <span>MAGPIE</span>
+            <span class="eyebrow-sep">/</span>
+            <span>CLAUDE CODE</span>
+            <span class="eyebrow-sep">/</span>
+            <span id="eyebrow-badge">POOL ROUTER</span>
+          </div>
           <h1 id="title">Claude Subagent Router</h1>
           <p id="subtitle" class="subtitle"></p>
         </div>
       </div>
-      <div id="router-status" class="router-status"><span class="status-dot"></span><span id="router-status-text"></span></div>
+      <div class="hero-controls">
+        <div id="router-status" class="router-status">
+          <span class="status-dot"></span>
+          <span id="router-status-text"></span>
+        </div>
+        <button id="preview-prompt-btn" class="icon-btn" type="button"></button>
+        <button id="refresh-btn" class="icon-btn" type="button"></button>
+        <button id="lang-toggle" class="icon-btn lang-btn" type="button"></button>
+      </div>
     </header>
 
-    <section class="summary" aria-label="Status">
-      <div class="stat"><span class="stat-icon pool-icon" aria-hidden="true">◈</span><div><strong id="selected-count">0</strong><span id="selected-label"></span></div></div>
-      <div class="stat"><span class="stat-icon ready-icon" aria-hidden="true">✓</span><div><strong id="agent-count">0</strong><span id="agent-label"></span></div></div>
-      <div class="stat"><span class="stat-icon coverage-icon" aria-hidden="true">⌘</span><div><strong id="coverage-count">0<span class="stat-total">/6</span></strong><span id="coverage-label"></span></div></div>
-      <div class="stat"><span class="stat-icon catalog-icon" aria-hidden="true">▤</span><div><strong id="catalog-count">0</strong><span id="catalog-label"></span></div></div>
+    <section class="telemetry" aria-label="Pool Telemetry">
+      <div class="stat-card">
+        <div class="stat-icon stat-pool" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="4.5" cy="10" r="2.2"/>
+            <circle cx="15.5" cy="4.5" r="2"/>
+            <circle cx="15.5" cy="10" r="2"/>
+            <circle cx="15.5" cy="15.5" r="2"/>
+            <path d="M6.7 10h2.5c2 0 2-5.5 4.3-5.5M6.7 10h6.8M6.7 10h2.5c2 0 2 5.5 4.3 5.5"/>
+          </svg>
+        </div>
+        <div class="stat-body">
+          <div class="stat-value"><strong id="selected-count">0</strong></div>
+          <span id="selected-label" class="stat-label"></span>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon stat-ready" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16.5 5.5 8.2 14 3.5 9.4"/>
+          </svg>
+        </div>
+        <div class="stat-body">
+          <div class="stat-value"><strong id="agent-count">0</strong></div>
+          <span id="agent-label" class="stat-label"></span>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon stat-coverage" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="6" height="6" rx="1.5"/>
+            <rect x="11" y="3" width="6" height="6" rx="1.5"/>
+            <rect x="3" y="11" width="6" height="6" rx="1.5"/>
+            <rect x="11" y="11" width="6" height="6" rx="1.5"/>
+          </svg>
+        </div>
+        <div class="stat-body">
+          <div class="stat-value"><strong id="coverage-count">0</strong><span class="stat-total">/6</span></div>
+          <span id="coverage-label" class="stat-label"></span>
+          <div class="mini-progress" aria-hidden="true"><div id="coverage-bar" class="mini-progress-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon stat-catalog" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5.5h12M4 10h12M4 14.5h8"/>
+          </svg>
+        </div>
+        <div class="stat-body">
+          <div class="stat-value"><strong id="catalog-count">0</strong></div>
+          <span id="catalog-label" class="stat-label"></span>
+        </div>
+      </div>
     </section>
 
-    <section class="routing-options">
-      <div class="routing-symbol" aria-hidden="true">⑂</div>
-      <div class="routing-copy"><label for="routing-mode" id="routing-mode-label"></label><span id="routing-mode-help"></span></div>
-      <select id="routing-mode"><option value="strict"></option><option value="prefer"></option></select>
+    <section class="policy-deck" aria-label="Routing Policy">
+      <div class="policy-card">
+        <div class="policy-head">
+          <div class="policy-title-group">
+            <span class="policy-badge" id="routing-mode-kicker">MODE</span>
+            <label for="routing-mode" id="routing-mode-label"></label>
+          </div>
+          <div class="mode-switch" role="group" aria-label="Routing mode">
+            <button id="mode-strict" type="button" class="mode-btn" aria-pressed="true"></button>
+            <button id="mode-prefer" type="button" class="mode-btn" aria-pressed="false"></button>
+          </div>
+          <select id="routing-mode" class="sr-only" tabindex="-1" aria-hidden="true">
+            <option value="strict"></option>
+            <option value="prefer"></option>
+          </select>
+        </div>
+        <p id="routing-mode-help" class="policy-help"></p>
+      </div>
+
+      <div class="policy-card">
+        <div class="policy-head">
+          <div class="policy-title-group">
+            <span class="policy-badge policy-badge-accent" id="reinforce-kicker">PROMPT LOCK</span>
+            <label for="prompt-reinforcement" id="reinforce-label"></label>
+          </div>
+          <label class="toggle-switch">
+            <input id="prompt-reinforcement" type="checkbox" checked>
+            <span class="toggle-track" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p id="reinforce-help" class="policy-help"></p>
+      </div>
     </section>
 
     <div id="notice" class="notice" hidden role="status"></div>
 
     <div class="workspace">
       <main class="pool-panel">
-        <div class="section-heading"><div><span class="section-kicker" id="pool-kicker"></span><h2 id="pool-title"></h2></div><span id="pool-count" class="pool-count"></span></div>
+        <div class="section-heading">
+          <div>
+            <span class="section-kicker" id="pool-kicker"></span>
+            <h2 id="pool-title"></h2>
+          </div>
+          <div class="section-heading-right">
+            <button id="auto-tag-btn" class="subtle-pill-btn" type="button"></button>
+            <span id="pool-count" class="pool-count"></span>
+          </div>
+        </div>
+
         <section class="toolbar">
-          <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only" id="search-label"></span><input id="search" type="search" autocomplete="off" spellcheck="false"></label>
-          <div class="segmented" role="group" aria-label="Model filter"><button id="filter-all" type="button" aria-pressed="true"></button><button id="filter-selected" type="button" aria-pressed="false"></button></div>
+          <label class="search">
+            <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"/>
+              <path d="m13.5 13.5 3.5 3.5"/>
+            </svg>
+            <span class="sr-only" id="search-label"></span>
+            <input id="search" type="search" autocomplete="off" spellcheck="false">
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
+          </label>
+          <div class="segmented" role="group" aria-label="Model filter">
+            <button id="filter-all" type="button" aria-pressed="true"></button>
+            <button id="filter-selected" type="button" aria-pressed="false"></button>
+          </div>
         </section>
-        <main id="models" class="models" aria-live="polite"></main>
-        <div id="empty" class="empty" hidden><span class="empty-symbol" aria-hidden="true">⌕</span><strong id="empty-title"></strong><p id="empty-text"></p></div>
+
+        <div id="provider-chips" class="provider-chips" hidden></div>
+
+        <section id="models" class="models" aria-live="polite"></section>
+
+        <div id="empty" class="empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+          </div>
+          <strong id="empty-title"></strong>
+          <p id="empty-text"></p>
+          <button id="empty-reset" class="subtle-pill-btn empty-reset-btn" type="button" hidden></button>
+        </div>
       </main>
 
       <aside class="side-panel">
-        <section class="coverage-panel">
-          <div class="side-heading"><h2 id="coverage-title"></h2><span id="coverage-fraction"></span></div>
+        <section class="side-card coverage-panel">
+          <div class="side-heading">
+            <h2 id="coverage-title"></h2>
+            <span id="coverage-fraction" class="fraction-pill"></span>
+          </div>
           <p id="coverage-help" class="side-help"></p>
           <div id="coverage-list" class="coverage-list"></div>
         </section>
-        <section class="how-panel">
+
+        <section class="side-card guardrails-panel">
+          <div class="side-heading">
+            <h2 id="guardrails-title"></h2>
+            <span id="guardrails-badge" class="guard-pill"></span>
+          </div>
+          <ul id="guardrails-list" class="guardrails-list"></ul>
+        </section>
+
+        <section class="side-card how-panel">
           <span class="section-kicker" id="workflow-kicker"></span>
           <h2 id="workflow-title"></h2>
           <ol id="workflow-list" class="workflow-list"></ol>
@@ -61,11 +203,42 @@
     </div>
 
     <footer class="footer">
-      <p id="help" class="help"></p>
-      <div class="actions"><button id="clear" class="quiet" type="button"></button><span class="action-divider"></span><button id="reset" class="quiet" type="button"></button><button id="apply" class="primary" type="button"></button></div>
-      <span id="save-status" class="save-status" role="status"></span>
+      <div class="footer-meta">
+        <p id="help" class="help"></p>
+        <span id="save-status" class="save-status" role="status"></span>
+      </div>
+      <div class="actions">
+        <button id="clear" class="quiet" type="button"></button>
+        <span class="action-divider" aria-hidden="true"></span>
+        <button id="reset" class="quiet" type="button"></button>
+        <button id="apply" class="primary" type="button"></button>
+      </div>
     </footer>
   </div>
+
+  <div id="prompt-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <span class="section-kicker" id="modal-kicker">INJECTED PROMPT INSPECTOR</span>
+          <h2 id="modal-title"></h2>
+        </div>
+        <button id="modal-close" class="icon-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="modal-tabs" role="tablist">
+        <button id="tab-session" type="button" role="tab" class="tab-btn active" aria-selected="true"></button>
+        <button id="tab-turn" type="button" role="tab" class="tab-btn" aria-selected="false"></button>
+        <button id="tab-denial" type="button" role="tab" class="tab-btn" aria-selected="false"></button>
+      </div>
+      <p id="modal-desc" class="modal-desc"></p>
+      <pre id="modal-code" class="modal-code"></pre>
+      <div class="modal-footer">
+        <span id="modal-meta" class="modal-meta"></span>
+        <button id="modal-copy" class="quiet" type="button"></button>
+      </div>
+    </div>
+  </div>
+
   <script src="_magpie/bridge.js"></script>
   <script src="catalog.js"></script>
   <script src="status.js"></script>

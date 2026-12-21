@@ -16,32 +16,62 @@ export async function runPlugin(input, options, env = process.env, pageDir = PAG
   const configuration = normalizeOptions(options);
   const claudeDir = claudeConfigDir(env);
   const catalog = readCatalog(claudeDir);
-  let sync = { ok: false, reason: "catalog-unavailable", agents: [], stale: [], conflicts: [], modified: [] };
+
+  let sync = {
+    ok: false,
+    reason: "catalog-unavailable",
+    written: 0,
+    updated: 0,
+    removed: 0,
+    unchanged: 0,
+    agents: [],
+    stale: [],
+    conflicts: [],
+    modified: [],
+  };
+
   if (catalog.ok || configuration.models.length === 0) {
-    // Clearing the pool never needs a working catalog: ownership hashes are
-    // sufficient to remove only our untouched generated definitions.
+    // Clearing the pool works even when the catalog is unavailable because
+    // SHA-256 ownership records ensure only untouched generated files are removed.
     sync = syncAgents(claudeDir, configuration, catalog.ok ? catalog : { models: [] });
   }
-  const hook = { ok: false, reason: "not-installed" };
+
+  const hook = { ok: false, reason: "not-installed", events: [] };
   try {
-    Object.assign(hook, syncHook(claudeDir, HOOK_SCRIPT), { ok: true, reason: "" });
+    const installed = syncHook(claudeDir, HOOK_SCRIPT, {
+      promptReinforcement: configuration.promptReinforcement && configuration.models.length > 0,
+    });
+    Object.assign(hook, installed, { ok: true, reason: "" });
   } catch (error) {
     hook.reason = "settings-unwritable";
     hook.message = error.message;
   }
-  // A bad snapshot must never make the saved options or the existing agent
-  // files disappear. The page displays its reason and lets the user retry.
+
+  const syncedModels = new Set(sync.agents.map((agent) => agent.model));
+  const issues = configuration.models
+    .filter((row) => !syncedModels.has(row.model))
+    .map((row) => {
+      const filename = `${agentName(row.model)}.md`;
+      const kind = sync.conflicts.includes(filename)
+        ? "conflict"
+        : sync.modified.includes(filename)
+          ? "modified"
+          : "stale";
+      return { model: row.model, kind };
+    });
+
   const status = {
     catalog: { ok: catalog.ok, reason: catalog.reason, count: catalog.models.length },
     sync,
-    issues: configuration.models.filter((row) => !sync.agents.some((agent) => agent.model === row.model)).map((row) => {
-      const filename = `${agentName(row.model)}.md`;
-      const kind = sync.conflicts.includes(filename) ? "conflict" : sync.modified.includes(filename) ? "modified" : "stale";
-      return { model: row.model, kind };
-    }),
+    issues,
     hook,
+    config: {
+      mode: configuration.mode,
+      promptReinforcement: configuration.promptReinforcement,
+    },
     revision: Date.now(),
   };
+
   writePageSnapshot(pageDir, "catalog", { models: catalog.models });
   writePageSnapshot(pageDir, "status", status);
   return {};
