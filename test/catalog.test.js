@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { publicCatalog, readCatalog } from "../lib/catalog.js";
-import { claudeConfigDir } from "../lib/paths.js";
+import { buildRuntimeModelMap, MAGPIE_3P_ID, publicCatalog, readCatalog, readDesktopModelAliases } from "../lib/catalog.js";
+import { claude3pConfigDir, claudeConfigDir } from "../lib/paths.js";
 
 function temporary(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-router-catalog-"));
@@ -90,4 +90,68 @@ test("CLAUDE_CONFIG_DIR takes precedence and Windows paths are resolved", (t) =>
   const dir = temporary(t);
   const home = path.join(dir, "home");
   assert.equal(claudeConfigDir({}, home), path.join(home, ".claude"));
+  assert.equal(
+    claude3pConfigDir({ CLAUDE_3P_CONFIG_DIR: path.join(dir, "c3p") }, home, "win32"),
+    path.resolve(path.join(dir, "c3p")),
+  );
+  assert.equal(
+    claude3pConfigDir({ LOCALAPPDATA: "C:\\Users\\Example\\AppData\\Local" }, "C:\\Users\\Example", "win32"),
+    path.resolve("C:\\Users\\Example\\AppData\\Local", "Claude-3p"),
+  );
+});
+
+test("Claude Desktop 3P Magpie aliases map picker models cleanly without leaking gateway credentials", (t) => {
+  const dir = temporary(t);
+  const libDir = path.join(dir, "configLibrary");
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(libDir, "_meta.json"),
+    JSON.stringify({
+      appliedId: MAGPIE_3P_ID,
+      entries: [{ id: MAGPIE_3P_ID, name: "magpie" }],
+    }),
+  );
+  fs.writeFileSync(
+    path.join(libDir, `${MAGPIE_3P_ID}.json`),
+    JSON.stringify({
+      inferenceGatewayApiKey: "super-secret-3p-key",
+      inferenceGatewayBaseUrl: "http://127.0.0.1:9999",
+      inferenceModels: [
+        { labelOverride: "gp-deepseek-flagship · routing group", name: "mythos-magpie-5088251738", supports1m: true },
+        { labelOverride: "gp-hy4 · routing group", name: "mythos-magpie-8508683550", supports1m: true },
+        { labelOverride: "Duplicate Label", name: "mythos-magpie-1111111111", supports1m: true },
+        { labelOverride: "Duplicate Label", name: "mythos-magpie-2222222222", supports1m: true },
+      ],
+    }),
+  );
+
+  const aliases = readDesktopModelAliases(dir);
+  assert.equal(aliases.size, 2);
+  assert.deepEqual(aliases.get("gp-deepseek-flagship · routing group"), {
+    name: "mythos-magpie-5088251738",
+    supports1m: true,
+  });
+  assert.equal(aliases.has("Duplicate Label"), false);
+
+  const runtimeMap = buildRuntimeModelMap(
+    [
+      { model: "group/gp-deepseek-flagship[1m]", label: "gp-deepseek-flagship · routing group" },
+      { model: "group/gp-hy4", label: "gp-hy4 · routing group" },
+      { model: "provider/unmapped", label: "Unmapped" },
+    ],
+    aliases,
+  );
+  assert.equal(runtimeMap.get("group/gp-deepseek-flagship[1m]"), "mythos-magpie-5088251738[1m]");
+  assert.equal(runtimeMap.get("group/gp-hy4"), "mythos-magpie-8508683550");
+  assert.equal(runtimeMap.has("provider/unmapped"), false);
+
+  // Switching appliedId away from Magpie disables 3P alias mapping cleanly
+  fs.writeFileSync(
+    path.join(libDir, "_meta.json"),
+    JSON.stringify({
+      appliedId: "00000000-0000-4000-8000-000000157210",
+      entries: [{ id: "00000000-0000-4000-8000-000000157210", name: "CC Switch" }],
+    }),
+  );
+  assert.equal(readDesktopModelAliases(dir).size, 0);
 });

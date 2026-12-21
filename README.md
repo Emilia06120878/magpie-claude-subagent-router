@@ -11,9 +11,11 @@
 ## 核心特性
 
 - **池内模型独占约束（Pool-Only Enforcement）**
-  - **`SessionStart` 策略注入**：在新会话启动及上下文压缩后，注入结构化 `<subagent-pool-policy>` 规则块，明确禁止派遣 `haiku`、`opus`、`sonnet`、`claude-haiku*`、`claude-opus*`、`claude-sonnet*` 及一切池外模型，要求省略 `model` 参数并仅选择池内 `router-*` 子代理。
-  - **`UserPromptSubmit` 每轮提示词强化（可开关）**：每轮提交前追加约 40–80 token 的极简提醒，防止长对话中模型遗忘规则而回退派遣 `haiku` / `opus` / `sonnet`。关闭或空池时自动卸载该 Hook，零额外开销。
-  - **`PreToolUse` 硬性兜底拦截**：实时拦截所有试图通过 `model` 参数指定 `haiku`、`opus`、`sonnet`、`inherit` 或非池内模型的 `Agent`/`Task` 调用；在严格模式下同时拦截 `general-purpose`、`Explore`、`Plan`、OMC 专家等池外代理，并按职责智能推荐 `[Recommended]` 的池内候选。
+  - **`SessionStart` 策略注入**：在新会话启动及上下文压缩后，注入结构化 `<subagent-pool-policy>` 规则块，明确禁止派遣 `haiku`、`opus`、`sonnet`、`fable`、`claude-haiku*`、`claude-opus*`、`claude-sonnet*`、`claude-fable*` 及一切池外模型，要求省略 `model` 参数并仅选择池内 `router-*` 子代理。
+  - **`UserPromptSubmit` 每轮提示词强化（可开关）**：每轮提交前追加约 40–80 token 的极简提醒，防止长对话中模型遗忘规则而回退派遣 `haiku` / `opus` / `sonnet` / `fable`。关闭或空池时自动卸载该 Hook，零额外开销。
+  - **`PreToolUse` 硬性兜底拦截**：实时拦截所有试图通过 `model` 参数指定 `haiku`、`opus`、`sonnet`、`fable`、`inherit` 或非池内模型的 `Agent`/`Task` 调用；在严格模式下同时拦截 `general-purpose`、`Explore`、`Plan`、OMC 专家等池外代理，并按职责智能推荐 `[Recommended]` 的池内候选。
+- **Claude Desktop 3P & CLI 双端自动兼容**
+  - 当检测到 Magpie 已接管 Claude Desktop 3P（`Claude-3p/configLibrary`）时，自动将子代理 frontmatter 中的 `model` 映射为 3P 白名单（`availableModels`）认可的 Magpie 别名（如 `mythos-magpie-*[1m]`），避免 Claude Desktop 因 `availableModelsMatch: "exact"` 静默丢弃 `group/*` 并回退到主对话模型；同时在子代理名称、描述和 UI 中保留可读的原始模型 ID。纯 CLI 环境无 3P 配置时自动回退使用原始模型 ID。
 - **精细化模型编排**
   - 支持从 Magpie 模型目录跨提供商、跨路由组自由选择多个模型。
   - 每个模型支持绑定 6 类职责标签：**快速执行、复杂推理、代码实现、代码审查、探索研究、通用任务**。

@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { runPlugin } from "../index.js";
 import { HOOK_FLAG } from "../lib/hook-config.js";
+import { MAGPIE_3P_ID } from "../lib/catalog.js";
+import { agentName } from "../lib/agents.js";
 
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-router-plugin-"));
@@ -162,6 +164,62 @@ test("unavailable catalog preserves configured agents; empty pool still cleans u
   assert.equal(snapshot(page, "status").catalog.ok, false);
   assert.deepEqual(fs.readdirSync(path.join(claude, "agents")).filter((name) => name.endsWith(".md")), before);
 
-  await runPlugin({}, { models: [] }, { CLAUDE_CONFIG_DIR: claude }, page);
+  await runPlugin({}, { models: [] }, { CLAUDE_CONFIG_DIR: claude, CLAUDE_3P_CONFIG_DIR: path.join(claude, "none") }, page);
   assert.equal(fs.readdirSync(path.join(claude, "agents")).filter((name) => name.endsWith(".md")).length, 0);
+});
+
+test("host maps Claude Desktop 3P Magpie aliases into agent frontmatter without leaking 3P secrets", async (t) => {
+  const { root, claude, page } = sandbox(t);
+  const c3p = path.join(root, "claude-3p");
+  const libDir = path.join(c3p, "configLibrary");
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(libDir, "_meta.json"),
+    JSON.stringify({ appliedId: MAGPIE_3P_ID, entries: [{ id: MAGPIE_3P_ID, name: "magpie" }] }),
+  );
+  fs.writeFileSync(
+    path.join(libDir, `${MAGPIE_3P_ID}.json`),
+    JSON.stringify({
+      inferenceGatewayApiKey: "secret-3p-token-never-export",
+      inferenceModels: [
+        { labelOverride: "gp-deepseek-flagship · routing group", name: "mythos-magpie-5088251738", supports1m: true },
+      ],
+    }),
+  );
+  fs.writeFileSync(
+    path.join(claude, "settings.json"),
+    JSON.stringify({
+      modelPicker: {
+        options: [
+          {
+            model: "group/gp-deepseek-flagship[1m]",
+            label: "gp-deepseek-flagship · routing group",
+            description: "via magpie",
+          },
+        ],
+      },
+    }),
+  );
+
+  await runPlugin(
+    {},
+    { mode: "strict", models: [{ model: "group/gp-deepseek-flagship[1m]", roles: ["fast"] }] },
+    { CLAUDE_CONFIG_DIR: claude, CLAUDE_3P_CONFIG_DIR: c3p },
+    page,
+  );
+
+  const md = fs.readFileSync(
+    path.join(claude, "agents", `${agentName("group/gp-deepseek-flagship[1m]")}.md`),
+    "utf8",
+  );
+  assert.match(md, /model: "mythos-magpie-5088251738\[1m\]"/);
+  assert.match(md, /group\/gp-deepseek-flagship\[1m\]/);
+
+  const status = snapshot(page, "status");
+  assert.equal(status.desktop3p.active, true);
+  assert.equal(status.desktop3p.mapped, 1);
+  for (const name of ["catalog.js", "status.js"]) {
+    const raw = fs.readFileSync(path.join(page, name), "utf8");
+    assert.doesNotMatch(raw, /secret-3p-token-never-export/);
+  }
 });

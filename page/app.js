@@ -338,13 +338,13 @@
       const strictSuffix = mode === "strict"
         ? " Do NOT use general-purpose, Explore, Plan, or non-pool named agents."
         : "";
-      return `[Subagent Pool Policy] When calling Agent/Task, ONLY dispatch subagents from the active pool: ${summary}. NEVER dispatch or set model to "haiku", "opus", "sonnet", or any non-pool model — always omit the model parameter.${strictSuffix}`;
+      return `[Subagent Pool Policy] When calling Agent/Task, ONLY dispatch subagents from the active pool: ${summary}. NEVER dispatch or set model to "haiku", "opus", "sonnet", "fable", or any non-pool model — always omit the model parameter.${strictSuffix}`;
     }
 
     if (tab === "denial") {
       return [
         `Blocked non-pool model "haiku".`,
-        `Claude Subagent Router forbids dispatching "haiku", "opus", "sonnet", or any model outside the configured subagent pool.`,
+        `Claude Subagent Router forbids dispatching "haiku", "opus", "sonnet", "fable", or any model outside the configured subagent pool.`,
         `Remove the "model" parameter completely and retry using an explicit "subagent_type" from the active pool below (each router-* agent supplies its own pool model).`,
         "",
         "Available Magpie pool subagents:",
@@ -353,19 +353,19 @@
     }
 
     const modeRule = mode === "strict"
-      ? "4. STRICT POOL-ONLY MODE: NEVER omit `subagent_type`, and NEVER invoke `general-purpose`, `Explore`, `Plan`, or third-party named specialists (such as OMC agents) directly — their definitions may pin `haiku`/`opus`/`sonnet` or bypass the pool. Instead, pick the best-matching `router-*` subagent below and describe the specialist role inside its `prompt`."
-      : "4. PREFER POOL MODE: NEVER omit `subagent_type`; all default delegation MUST pick a `router-*` subagent below. Even when explicitly invoking `general-purpose` or a custom named agent, NEVER pass `model: \"haiku\"`, `\"opus\"`, `\"sonnet\"`, or any model outside the pool.";
+      ? "4. STRICT POOL-ONLY MODE: NEVER omit `subagent_type`, and NEVER invoke `general-purpose`, `Explore`, `Plan`, or third-party named specialists (such as OMC agents) directly — their definitions may pin `haiku`/`opus`/`sonnet`/`fable` or bypass the pool. Instead, pick the best-matching `router-*` subagent below and describe the specialist role inside its `prompt`."
+      : "4. PREFER POOL MODE: NEVER omit `subagent_type`; all default delegation MUST pick a `router-*` subagent below. Even when explicitly invoking `general-purpose` or a custom named agent, NEVER pass `model: \"haiku\"`, `\"opus\"`, `\"sonnet\"`, `\"fable\"`, or any model outside the pool.";
 
     return [
       `<subagent-pool-policy mode="${mode}" count="${agentRows.length}">`,
       "MANDATORY SUBAGENT DELEGATION RULES (Magpie Multi-Model Subagent Pool):",
       "1. POOL-ONLY DISPATCH: When delegating via `Agent` or `Task`, you MUST ONLY dispatch subagents from the active Magpie pool listed below (`subagent_type: \"router-...\"`).",
-      "2. NO BUILT-IN OR NON-POOL MODELS: NEVER dispatch or specify `haiku`, `opus`, `sonnet`, `claude-haiku*`, `claude-opus*`, `claude-sonnet*`, or ANY model outside the configured subagent pool.",
+      "2. NO BUILT-IN OR NON-POOL MODELS: NEVER dispatch or specify `haiku`, `opus`, `sonnet`, `fable`, `claude-haiku*`, `claude-opus*`, `claude-sonnet*`, `claude-fable*`, or ANY model outside the configured subagent pool.",
       "3. OMIT `model` PARAMETER: ALWAYS omit the `model` field in `Agent`/`Task` tool calls — every `router-*` subagent already pins its exact Magpie pool model in its agent definition.",
       modeRule,
       "5. ORCHESTRATION: Select the subagent whose roles/notes best fit the task. Run independent subagents in parallel when useful, and review/synthesize all results yourself. Do not delegate trivial work.",
       "",
-      "硬性约束：调用 Agent/Task 委派子任务时，禁止派遣 haiku、opus、sonnet 或任何池外模型，且不要传递 model 参数；只能从下方子代理池中选择对应的 router-* 子代理。",
+      "硬性约束：调用 Agent/Task 委派子任务时，禁止派遣 haiku、opus、sonnet、fable 或任何池外模型，且不要传递 model 参数；只能从下方子代理池中选择对应的 router-* 子代理。",
       "",
       `Active Magpie subagent pool (${agentRows.length}):`,
       ...agentRows.map(formatLine),

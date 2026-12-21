@@ -1,8 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeOptions } from "./lib/config.js";
-import { claudeConfigDir } from "./lib/paths.js";
-import { readCatalog } from "./lib/catalog.js";
+import { claude3pConfigDir, claudeConfigDir } from "./lib/paths.js";
+import { buildRuntimeModelMap, readCatalog, readDesktopModelAliases } from "./lib/catalog.js";
 import { writePageSnapshot } from "./lib/atomic.js";
 import { syncAgents } from "./lib/sync.js";
 import { agentName } from "./lib/agents.js";
@@ -16,6 +16,8 @@ export async function runPlugin(input, options, env = process.env, pageDir = PAG
   const configuration = normalizeOptions(options);
   const claudeDir = claudeConfigDir(env);
   const catalog = readCatalog(claudeDir);
+  const desktopAliases = catalog.ok ? readDesktopModelAliases(claude3pConfigDir(env)) : new Map();
+  const runtimeModelMap = catalog.ok ? buildRuntimeModelMap(catalog.models, desktopAliases) : new Map();
 
   let sync = {
     ok: false,
@@ -33,7 +35,7 @@ export async function runPlugin(input, options, env = process.env, pageDir = PAG
   if (catalog.ok || configuration.models.length === 0) {
     // Clearing the pool works even when the catalog is unavailable because
     // SHA-256 ownership records ensure only untouched generated files are removed.
-    sync = syncAgents(claudeDir, configuration, catalog.ok ? catalog : { models: [] });
+    sync = syncAgents(claudeDir, configuration, catalog.ok ? catalog : { models: [] }, runtimeModelMap);
   }
 
   const hook = { ok: false, reason: "not-installed", events: [] };
@@ -62,6 +64,7 @@ export async function runPlugin(input, options, env = process.env, pageDir = PAG
 
   const status = {
     catalog: { ok: catalog.ok, reason: catalog.reason, count: catalog.models.length },
+    desktop3p: { active: desktopAliases.size > 0, mapped: runtimeModelMap.size },
     sync,
     issues,
     hook,

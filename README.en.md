@@ -10,10 +10,12 @@ Built strictly for Claude Code, with zero npm dependencies and zero network requ
 
 ## Key Features
 
-- **Triple-Layer Pool-Only Enforcement (No `haiku` / `opus` / `sonnet`)**
-  - **`SessionStart` Policy Injection**: Injects a structured `<subagent-pool-policy>` directive at session startup and after compaction, prohibiting `haiku`, `opus`, `sonnet`, `claude-haiku*`, `claude-opus*`, `claude-sonnet*`, and any non-pool model, requiring Claude to omit `model` and dispatch only pool `router-*` subagents.
-  - **`UserPromptSubmit` Per-Turn Reinforcement (Toggleable)**: Injects a compact ~40–80 token reminder on each prompt so long conversations never drift back to `haiku`, `opus`, or `sonnet`. Automatically unregistered when disabled or when the pool is empty (zero overhead).
-  - **`PreToolUse` Runtime Guardrail**: Intercepts `Agent`/`Task` calls attempting to pass `model: "haiku"`, `"opus"`, `"sonnet"`, `"inherit"`, or any non-pool model. In strict mode, also blocks `general-purpose`, `Explore`, `Plan`, and third-party specialists (e.g. OMC) while returning role-ranked `[Recommended]` pool candidates.
+- **Triple-Layer Pool-Only Enforcement (No `haiku` / `opus` / `sonnet` / `fable`)**
+  - **`SessionStart` Policy Injection**: Injects a structured `<subagent-pool-policy>` directive at session startup and after compaction, prohibiting `haiku`, `opus`, `sonnet`, `fable`, `claude-haiku*`, `claude-opus*`, `claude-sonnet*`, `claude-fable*`, and any non-pool model, requiring Claude to omit `model` and dispatch only pool `router-*` subagents.
+  - **`UserPromptSubmit` Per-Turn Reinforcement (Toggleable)**: Injects a compact ~40–80 token reminder on each prompt so long conversations never drift back to `haiku`, `opus`, `sonnet`, or `fable`. Automatically unregistered when disabled or when the pool is empty (zero overhead).
+  - **`PreToolUse` Runtime Guardrail**: Intercepts `Agent`/`Task` calls attempting to pass `model: "haiku"`, `"opus"`, `"sonnet"`, `"fable"`, `"inherit"`, or any non-pool model. In strict mode, also blocks `general-purpose`, `Explore`, `Plan`, and third-party specialists (e.g. OMC) while returning role-ranked `[Recommended]` pool candidates.
+- **Automatic Claude Desktop 3P & CLI Compatibility**
+  - When Magpie is active in Claude Desktop 3P (`Claude-3p/configLibrary`), each generated subagent's frontmatter `model` automatically resolves to the exact Magpie 3P allowlist alias (e.g. `mythos-magpie-*[1m]`), preventing Claude Desktop's `availableModelsMatch: "exact"` guard from silently dropping `group/*` models and falling back to the parent session model—while keeping canonical human-readable model IDs in agent names, descriptions, and UI. Falls back cleanly to canonical model IDs in CLI-only environments.
 - **Expressive Pool Curation**
   - Select models across any providers and routing groups from Magpie's catalog.
   - Assign any combination of 6 responsibilities: **Fast execution, Complex reasoning, Code implementation, Code review, Exploration & research, General tasks**.
